@@ -1,3 +1,5 @@
+import { pinoHttp } from 'pino-http';
+import { logger } from './logger.js';
 import express, { type NextFunction, type Request, type RequestHandler, type Response } from 'express';
 import type { Pool } from 'pg';
 import { z } from 'zod';
@@ -69,6 +71,16 @@ const route =
 export function createApp(pool: Pool) {
   const app = express();
   app.disable('x-powered-by');
+  app.use(
+    pinoHttp({
+      logger,
+      autoLogging: { ignore: (req) => req.url === '/health' },
+      serializers: {
+        req: (req) => ({ id: req.id, method: req.method, url: req.url?.split('?')[0]}),
+        res: (res) => ({ statusCode: res.statusCode }),
+      },
+    }),
+  );
   app.use(express.json({ limit: '16kb' }));
 
   app.get('/health', (_req, res) => {
