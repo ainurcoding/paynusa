@@ -16,6 +16,7 @@
 ## Keamanan
 
 - [Asset Inventory dan DFD](security/asset-inventory-dfd.md)
+- [Threat model: alur top-up](security/threat-model-topup.md)
 
 ## Keputusan arsitektur (ADR)
 
