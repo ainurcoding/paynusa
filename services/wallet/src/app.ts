@@ -1,5 +1,7 @@
+import { randomUUID } from 'node:crypto';
+import type { Logger } from 'pino';
 import { pinoHttp } from 'pino-http';
-import { logger } from './logger.js';
+import { logger, serializeError } from './logger.js';
 import express, { type NextFunction, type Request, type RequestHandler, type Response } from 'express';
 import type { Pool } from 'pg';
 import { z } from 'zod';
@@ -68,16 +70,21 @@ const route =
  * Jangan diekspos ke luar; HOST bawaan hanya 127.0.0.1. mTLS dan autentikasi
  * service ditambahkan pada task terkait.
  */
-export function createApp(pool: Pool) {
+export function createApp(pool: Pool, log: Logger = logger) {
   const app = express();
   app.disable('x-powered-by');
   app.use(
     pinoHttp({
-      logger,
+      logger: log,
+      genReqId: () => randomUUID(), // jangan percaya header X-Request-Id dari client
       autoLogging: { ignore: (req) => req.url === '/health' },
+      customLogLevel: (_req, res, err) =>
+        err || res.statusCode >= 500 ? 'error' : res.statusCode >= 400 ? 'warn' : 'info',
       serializers: {
-        req: (req) => ({ id: req.id, method: req.method, url: req.url?.split('?')[0]}),
+        // Hanya id, method, path (tanpa query string), dan status. Header dan body tidak ikut.
+        req: (req) => ({ id: req.id, method: req.method, url: req.url?.split('?')[0] }),
         res: (res) => ({ statusCode: res.statusCode }),
+        err: serializeError,
       },
     }),
   );
@@ -156,7 +163,7 @@ export function createApp(pool: Pool) {
     }),
   );
 
-  app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+  app.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
     if (err instanceof z.ZodError) {
       res.status(400).json({
         error: 'VALIDATION',
@@ -175,8 +182,7 @@ export function createApp(pool: Pool) {
       return;
     }
     // Hanya nama dan kode yang dicatat, agar detail kueri atau data tidak bocor ke log.
-    const info = err as { name?: string; code?: string };
-    console.error(JSON.stringify({ level: 'error', msg: 'unhandled', name: info.name, code: info.code }));
+    req.log.error({ error: serializeError(err) }, 'unhandled');
     res.status(500).json({ error: 'INTERNAL' });
   });
 
