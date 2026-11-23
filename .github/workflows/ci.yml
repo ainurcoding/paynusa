@@ -5,7 +5,7 @@ on:
     branches: [releases/production]
   pull_request:
     branches: [releases/production]
-    workflow_dispatch:
+  workflow_dispatch:
 permissions:
   contents: read
 
@@ -29,6 +29,7 @@ jobs:
           --health-retries 10
     env:
       TEST_DATABASE_URL: postgres://wallet_user:ci_only_password@localhost:5432/wallet_test_db
+      LOG_LEVEL: silent
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
