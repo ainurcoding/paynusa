@@ -37,10 +37,10 @@ Aset yang terdampak (nomor dari Asset Inventory): AST-004 Wallet Balance, AST-00
 | ID | Batas | STRIDE | Ancaman | Kontrol | Status | Risiko awal |
 |---|---|---|---|---|---|---|
 | TM-01 | TB1 | S | Penyerang memakai kredensial curian untuk top-up atas nama orang lain | Login dengan token, MFA untuk akun istimewa, pembatasan percobaan login | Direncanakan | Tinggi |
-| TM-02 | TB1 | T | Customer mengubah nominal atau id wallet di request | Validasi di server (tipe, batas nominal), id wallet diambil dari token, bukan dari body | Sebagian | Sedang |
+| TM-02 | TB1 | T | Customer mengubah nominal atau id wallet di request | Validasi di server (tipe, batas nominal), id wallet diambil dari token, bukan dari body. Bukti tes: `services/wallet/test/api-security.test.ts` | Sebagian | Sedang |
 | TM-03 | TB1 | R | Customer menyangkal pernah meminta top-up | Audit log dengan request id dan referensi transaksi | Direncanakan | Sedang |
 | TM-04 | TB1 | I | Customer melihat status top-up milik orang lain (IDOR) | Cek kepemilikan pada setiap pembacaan status | Direncanakan | Sedang |
-| TM-05 | TB1 | D | Banjir permintaan top-up membuat layanan tidak responsif | Rate limiting di gateway, batas ukuran body (16 kb), timeout | Sebagian | Sedang |
+| TM-05 | TB1 | D | Banjir permintaan top-up membuat layanan tidak responsif | Rate limiting di gateway, batas ukuran body (16 kb), timeout. Bukti tes batas body: `services/wallet/test/api-security.test.ts` | Sebagian | Sedang |
 | TM-06 | TB1/TB4 | E | Pihak luar memanggil API internal Wallet langsung dan mencatat jurnal sendiri | API Wallet hanya mendengarkan 127.0.0.1; autentikasi antar service (mTLS) | Sebagian | Tinggi |
 | TM-07 | TB2 | S | PayNusa mengirim instruksi ke endpoint bank palsu (konfigurasi atau DNS dimanipulasi) | TLS dengan verifikasi sertifikat, alamat bank dari konfigurasi terkelola (Vault) | Direncanakan | Sedang |
 | TM-08 | TB2 | T | Nominal berubah di perjalanan ke bank | TLS, request signing, nominal respons bank dicocokkan dengan transaksi tersimpan | Direncanakan | Sedang |
@@ -55,7 +55,7 @@ Aset yang terdampak (nomor dari Asset Inventory): AST-004 Wallet Balance, AST-00
 | TM-17 | TB4 | T | Kegagalan parsial: ledger tercatat tetapi status transaksi tidak berubah (atau sebaliknya) | Operasi idempoten yang bisa diulang, rekonsiliasi, pola outbox untuk event | Sebagian | Sedang |
 | TM-18 | TB4 | T | Dua permintaan bersamaan menembus pemeriksaan saldo atau menggandakan kredit | Penguncian baris akun dalam satu transaksi database (diuji dengan 5 transfer bersamaan) | Ada | Tinggi |
 | TM-19 | TB5 | E | Satu service yang dibobol membaca atau mengubah data service lain | Satu database dan satu user per service (ADR 0006), hak akses minimal | Ada | Tinggi |
-| TM-20 | TB5 | I | Secret atau data sensitif bocor lewat repo atau log | `.env` di `.gitignore`, redact header di log, tidak mencatat body, pemindaian secret di CI | Sebagian | Tinggi |
+| TM-20 | TB5 | I | Secret atau data sensitif bocor lewat repo atau log | `.env` di `.gitignore`, redact header di log, tidak mencatat body, pemindaian secret di CI. Bukti tes log: `services/wallet/test/logging.test.ts`; bukti tes respons error API: `services/wallet/test/api-security.test.ts` | Sebagian | Tinggi |
 | TM-21 | TB5 | T | Dependensi yang rentan atau berbahaya masuk ke build | `npm audit` di CI sebagai gerbang (sudah menangkap kerentanan Zod dan Vitest), pemindaian image | Sebagian | Sedang |
 | TM-22 | TB5 | E | Admin atau operator menyalahgunakan akses (misalnya mengubah saldo langsung di database) | Tidak ada perubahan saldo langsung (hanya jurnal), MFA, audit log akses istimewa, peninjauan akses 6 bulan | Sebagian | Tinggi |
 | TM-23 | TB6 | I | Notifikasi memuat data sensitif | Pesan minimal (tanpa saldo penuh atau identitas), penyedia hanya simulasi | Direncanakan | Rendah |
@@ -89,3 +89,4 @@ Hasil dokumen ini menjadi kebutuhan untuk: kontrak API Bank Fiktif (format tanda
 | Versi | Tanggal | Perubahan |
 |---|---|---|
 | 0.1 | 2026-11-23 | Draf pertama, belum diperiksa pemilik |
+| 0.2 | 2026-12-04 | Kolom Kontrol TM-02, TM-05, dan TM-20: rujukan file tes Wallet Service |
