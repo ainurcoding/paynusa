@@ -15,7 +15,7 @@ compose.yaml           NATS (dan PostgreSQL opsional) lewat Podman
 
 ## Menjalankan di lokal (Windows PowerShell, Podman)
 
-Prasyarat: Node.js 22 atau lebih baru, Podman, dan container `paynusa-postgres` (PostgreSQL 16.6) yang sudah berjalan.
+Prasyarat: Node.js 26 atau lebih baru, Podman, dan container `paynusa-postgres` (PostgreSQL 16.6) yang sudah berjalan.
 
 1. **Buat database dan user per service** (password acak, tampil sekali):
 
