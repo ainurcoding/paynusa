@@ -8,7 +8,7 @@ docs/governance/security-policy.md, dan docs/security/threat-model-topup.md.
 Keputusan di ADR tidak boleh diubah diam-diam; perubahan keputusan harus lewat ADR baru.
 
 ## Stack dan struktur
-TypeScript, Node.js 22, Express, PostgreSQL 16, NATS. Monorepo npm workspaces (services/*).
+TypeScript, Node.js 26, Express, PostgreSQL 16, NATS. Monorepo npm workspaces (services/*).
 Satu database dan satu user PostgreSQL per service. Service tidak boleh mengakses database service lain.
 Perintah: `npm test -w services/<nama>`, `npm run typecheck -w services/<nama>`.
 
