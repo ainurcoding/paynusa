@@ -12,13 +12,13 @@ import type { Pool } from 'pg';
 import { z } from 'zod';
 import type { Config } from './config.js';
 import { logger, serializeError } from './logger.js';
+import { PaymentRuntime } from './payment-runtime.js';
 import { signRequest } from './signature.js';
 import {
   createPayment,
   getPaymentById,
   getPaymentByReference,
   PaymentError,
-  processPendingPayment,
   type Payment,
   type PaymentRequest,
 } from './payments.js';
@@ -152,7 +152,12 @@ function errorHandler(log: Logger): ErrorRequestHandler {
   };
 }
 
-export function createApp(pool: Pool, config: Config, log: Logger = logger) {
+export function createApp(
+  pool: Pool,
+  config: Config,
+  log: Logger = logger,
+  runtime: PaymentRuntime = new PaymentRuntime(pool, config, undefined, undefined, log),
+) {
   const app = express();
   app.disable('x-powered-by');
   app.use(
@@ -179,17 +184,13 @@ export function createApp(pool: Pool, config: Config, log: Logger = logger) {
     route(async (req, res) => {
       const input = parsePaymentRequest(req);
       const result = await createPayment(pool, input);
-      res.status(result.replayed ? 200 : 202).json(serializeAcceptedPayment(result.payment));
       if (!result.replayed) {
-        setImmediate(() => {
-          void processPendingPayment(pool, result.payment.id).catch((error: unknown) => {
-            log.error(
-              { paymentId: result.payment.id, error: serializeError(error) },
-              'pemrosesan pembayaran gagal',
-            );
-          });
-        });
+        runtime.schedulePayment(result.payment);
+        if (runtime.shouldDelayRequestResponse(input.source_account)) {
+          await runtime.delayScenarioResponse();
+        }
       }
+      res.status(result.replayed ? 200 : 202).json(serializeAcceptedPayment(result.payment));
     }),
   );
 
