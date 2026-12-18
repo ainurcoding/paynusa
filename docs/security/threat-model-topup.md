@@ -74,11 +74,11 @@ Angka dan pilihan berikut adalah **usulan saya**, bukan dari sumber. Setujui ata
 
 | # | Keputusan | Usulan | Keputusanmu |
 |---|---|---|---|
-| 1 | Algoritma tanda tangan webhook | HMAC-SHA256 atas gabungan timestamp dan body | |
-| 2 | Toleransi selisih waktu webhook | 5 menit | |
-| 3 | Kedaluwarsa top-up berstatus PENDING | 24 jam, lalu rekonsiliasi menyelesaikannya | |
-| 4 | Setelah webhook valid, tetap cek status ke API bank | Ya (lapisan kedua) | |
-| 5 | Batas nominal per top-up | Tentukan angka (simulasi) | |
+| 1 | Algoritma tanda tangan webhook | HMAC-SHA256 atas gabungan timestamp dan body | HMAC-SHA256 |
+| 2 | Toleransi selisih waktu webhook | 5 menit | 5 menit |
+| 3 | Kedaluwarsa top-up berstatus PENDING | 24 jam, lalu rekonsiliasi menyelesaikannya | 24 jam |
+| 4 | Setelah webhook valid, tetap cek status ke API bank | Ya (lapisan kedua) | Ya |
+| 5 | Batas nominal per top-up | Tentukan angka (simulasi) | Rp5.000.000 per top-up dan Rp20.000.000 per hari |
 
 ## 7. Langkah berikutnya
 
