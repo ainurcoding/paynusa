@@ -1,4 +1,4 @@
-import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
+import { randomUUID, timingSafeEqual } from 'node:crypto';
 import express, {
   type ErrorRequestHandler,
   type NextFunction,
@@ -12,6 +12,7 @@ import type { Pool } from 'pg';
 import { z } from 'zod';
 import type { Config } from './config.js';
 import { logger, serializeError } from './logger.js';
+import { signRequest } from './signature.js';
 import {
   createPayment,
   getPaymentById,
@@ -73,11 +74,10 @@ function verifySignature(config: Config): RequestHandler {
     }
 
     const rawBody = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
-    const prefix = Buffer.from(`${timestamp}.${req.method}.${req.originalUrl}.`);
-    const expected = createHmac('sha256', config.BANK_API_SECRET)
-      .update(prefix)
-      .update(rawBody)
-      .digest();
+    const expected = Buffer.from(
+      signRequest(config.BANK_API_SECRET, timestamp, req.method, req.originalUrl, rawBody),
+      'hex',
+    );
     const received = Buffer.from(signature.slice(3), 'hex');
     if (received.length !== expected.length || !timingSafeEqual(expected, received)) {
       invalidSignature(res);

@@ -83,6 +83,8 @@ const valid = (expected: string, received: string) => {
 
 Catatan untuk diperiksa: keputusan 1 menyebut tanda tangan atas "timestamp dan body". Saya menambahkan `METHOD` dan `path` supaya tanda tangan satu endpoint tidak bisa dipakai ulang untuk endpoint lain dalam jendela 5 menit.
 
+Untuk pengembangan lokal, header dapat dibuat dengan `npm run sign -w services/bank-simulator -- <METHOD> <path> [bodyJson]`. Skrip membaca `BANK_API_SECRET` dari `.env` dan hanya mencetak `X-Timestamp` serta `X-Signature`. Jika `bodyJson` diberikan, kirim body yang sama persis pada request. Di PowerShell Windows, body dapat dikirim sebagai Base64 UTF-8 memakai `--body-base64 <bodyBase64>` agar tanda kutip JSON tidak diubah oleh shell. Skrip ini hanya untuk pengembangan lokal, bukan produksi.
+
 ## 4. Endpoint Bank Simulator
 
 ### 4.1 `POST /v1/payments`: instruksi pembayaran
@@ -144,7 +146,7 @@ Tidak ditemukan: `404` `PAYMENT_NOT_FOUND`.
 | `SUCCEEDED` | Dana sudah pindah | Ya |
 | `FAILED` | Ditolak, dengan `failure_reason` | Ya |
 
-`failure_reason`: `INSUFFICIENT_FUNDS`, `ACCOUNT_NOT_FOUND`, `ACCOUNT_BLOCKED`. Status `EXPIRED` hanya ada di sisi PayNusa, bukan di bank.
+`failure_reason`: `INSUFFICIENT_FUNDS`, `ACCOUNT_NOT_FOUND`, `ACCOUNT_BLOCKED`, atau `EXPIRED`. Status `EXPIRED` hanya ada di sisi PayNusa, bukan di bank; pembayaran bank yang PENDING lebih dari 24 jam berakhir sebagai `FAILED` dengan `failure_reason: "EXPIRED"`.
 
 ## 5. Webhook Bank ke PayNusa
 
@@ -191,11 +193,13 @@ Respons PayNusa ke bank tidak boleh membocorkan alasan penolakan: cukup `401` un
 - **Timeout saat memanggil bank bukan berarti gagal** (TM-10). Top-up tetap `PENDING`, lalu PayNusa menanyakan status ke bank (`GET`) secara berkala.
 - Top-up `PENDING` yang melewati **24 jam** ditandai kedaluwarsa, lalu pekerjaan rekonsiliasi menanyakan status akhir ke bank dan menyelesaikannya (keputusan 3).
 - **Keputusan:** jika top-up sudah kedaluwarsa tetapi bank ternyata `SUCCEEDED`, saldo pengguna tetap dikreditkan lewat rekonsiliasi dan kejadiannya dicatat.
+- Bank Simulator mengakhiri pembayaran yang masih `PENDING` setelah 24 jam sebagai `FAILED` dengan `failure_reason` `EXPIRED`. Status pembayaran bank tidak memakai `EXPIRED`.
 - Batas nominal **ditegakkan oleh PayNusa** sebelum memanggil bank: Rp5.000.000 per top-up dan Rp20.000.000 per hari per pengguna (keputusan 5). Bank tidak perlu mengetahuinya.
 
 ## 7. Skenario uji di Bank Simulator
 
 Bank Simulator memiliki perilaku khusus berdasarkan **akhiran nomor rekening sumber**, supaya setiap ancaman bisa diuji. Fitur ini hanya ada di simulator dan diaktifkan lewat konfigurasi `SIMULATOR_SCENARIOS=true`.
+Jeda webhook skenario `0005` diatur lewat `SIMULATOR_WEBHOOK_DELAY_MS`, sedangkan penundaan respons skenario `0009` diatur lewat `SIMULATOR_REQUEST_TIMEOUT_MS`.
 
 | Akhiran rekening | Perilaku | Menguji |
 |---|---|---|
@@ -238,3 +242,4 @@ Transaction Service (ancaman TM-10 sampai TM-15):
 |---|---|---|
 | 0.1 | 2026-12-07 | Draf pertama, belum diperiksa pemilik |
 | 1.0 | 2026-12-18 | Keputusan rekonsiliasi top-up kedaluwarsa ditetapkan; disetujui pemilik |
+| 1.1 | 2026-12-18 | Aturan expiry Bank dan konfigurasi skenario webhook diperjelas |
