@@ -53,3 +53,4 @@ Prasyarat: Node.js 26 atau lebih baru, Podman, dan container `paynusa-postgres` 
 - API Wallet Service bersifat internal dan belum punya autentikasi antar service. Service hanya mendengarkan `127.0.0.1`. Jangan diekspos ke jaringan sampai mTLS dan autentikasi ditambahkan.
 - Tes menghapus semua data di `wallet_test_db`. Jangan arahkan `TEST_DATABASE_URL` ke database yang berisi data lain.
 - Pemilik database (user service) masih bisa menghapus trigger append-only. Pemisahan user migrasi dan user aplikasi dengan hak lebih kecil adalah pekerjaan berikutnya.
+- [Kontrak API Bank Simulator](docs/api/bank-simulator-contract.md)

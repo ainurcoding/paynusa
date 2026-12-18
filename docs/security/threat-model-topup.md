@@ -1,7 +1,7 @@
 # Threat Model: Alur Top-up PayNusa
 
-- **Versi:** 0.1 (draf untuk diperiksa)
-- **Tanggal:** 23 November 2026
+- **Versi:** 0.3
+- **Tanggal:** 18 Desember 2026
 - **Pemilik:** Ainur (Security Lead)
 - **Dasar:** [Asset Inventory dan DFD](asset-inventory-dfd.md) (DFD Level 1 top-up, bagian 7.2), [Kebijakan Keamanan](../governance/security-policy.md), [Model Ledger](../architecture/03-ledger.md)
 
@@ -68,9 +68,9 @@ Aset yang terdampak (nomor dari Asset Inventory): AST-004 Wallet Balance, AST-00
 4. **TM-10 (timeout dianggap gagal).** Perlu rancangan status PENDING dan rekonsiliasi.
 5. **TM-16 sudah Ada, tetapi dengan catatan:** pemilik database masih bisa menghapus trigger append-only. Pemisahan user migrasi dan user aplikasi (hak lebih kecil) menjadi pekerjaan lanjutan.
 
-## 6. Keputusan yang perlu kamu tetapkan
+## 6. Keputusan yang telah ditetapkan
 
-Angka dan pilihan berikut adalah **usulan saya**, bukan dari sumber. Setujui atau ubah.
+Keputusan berikut telah disepakati:
 
 | # | Keputusan | Usulan | Keputusanmu |
 |---|---|---|---|
@@ -78,7 +78,7 @@ Angka dan pilihan berikut adalah **usulan saya**, bukan dari sumber. Setujui ata
 | 2 | Toleransi selisih waktu webhook | 5 menit | 5 menit |
 | 3 | Kedaluwarsa top-up berstatus PENDING | 24 jam, lalu rekonsiliasi menyelesaikannya | 24 jam |
 | 4 | Setelah webhook valid, tetap cek status ke API bank | Ya (lapisan kedua) | Ya |
-| 5 | Batas nominal per top-up | Tentukan angka (simulasi) | Rp5.000.000 per top-up dan Rp20.000.000 per hari |
+| 5 | Batas nominal per top-up | Tentukan angka (simulasi) | Rp5.000.000 per top-up dan Rp20.000.000 per hari per pengguna |
 
 ## 7. Langkah berikutnya
 
@@ -90,3 +90,4 @@ Hasil dokumen ini menjadi kebutuhan untuk: kontrak API Bank Fiktif (format tanda
 |---|---|---|
 | 0.1 | 2026-11-23 | Draf pertama, belum diperiksa pemilik |
 | 0.2 | 2026-12-04 | Kolom Kontrol TM-02, TM-05, dan TM-20: rujukan file tes Wallet Service |
+| 0.3 | 2026-12-18 | Keputusan alur top-up dan batas nominal ditetapkan |

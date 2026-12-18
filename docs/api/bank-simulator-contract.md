@@ -1,7 +1,7 @@
 # Kontrak API: Bank Simulator (Bank Fiktif)
 
-- **Versi:** 0.1 (draf untuk diperiksa)
-- **Tanggal:** 7 Desember 2026
+- **Versi:** 1.0 (disetujui pemilik)
+- **Tanggal:** 18 Desember 2026
 - **Pemilik:** Ainur
 - **Dasar:** [Threat model top-up](../security/threat-model-topup.md), [prinsip pemisahan Bank Fiktif](../security/asset-inventory-dfd.md#43-prinsip-pemisahan-bank-fiktif), [Model Ledger](../architecture/03-ledger.md), [ADR 0007](../adr/0007-komunikasi-antar-service.md)
 
@@ -190,7 +190,7 @@ Respons PayNusa ke bank tidak boleh membocorkan alasan penolakan: cukup `401` un
 
 - **Timeout saat memanggil bank bukan berarti gagal** (TM-10). Top-up tetap `PENDING`, lalu PayNusa menanyakan status ke bank (`GET`) secara berkala.
 - Top-up `PENDING` yang melewati **24 jam** ditandai kedaluwarsa, lalu pekerjaan rekonsiliasi menanyakan status akhir ke bank dan menyelesaikannya (keputusan 3).
-- **Usulan untuk diputuskan:** jika top-up sudah kedaluwarsa tetapi bank ternyata `SUCCEEDED`, dana pengguna sudah terpotong di bank, jadi saldo tetap dikreditkan lewat rekonsiliasi dan kejadiannya dicatat. Kalau kamu setuju, ini menggantikan "tolak webhook terlambat".
+- **Keputusan:** jika top-up sudah kedaluwarsa tetapi bank ternyata `SUCCEEDED`, saldo pengguna tetap dikreditkan lewat rekonsiliasi dan kejadiannya dicatat.
 - Batas nominal **ditegakkan oleh PayNusa** sebelum memanggil bank: Rp5.000.000 per top-up dan Rp20.000.000 per hari per pengguna (keputusan 5). Bank tidak perlu mengetahuinya.
 
 ## 7. Skenario uji di Bank Simulator
@@ -229,7 +229,6 @@ Transaction Service (ancaman TM-10 sampai TM-15):
 
 ## 10. Pertanyaan terbuka
 
-- Penanganan top-up kedaluwarsa yang ternyata sukses di bank (usulan di bagian 6).
 - Rotasi secret (versi 1 hanya satu secret per arah).
 - Penambahan endpoint pencairan (tarik dana) ke bank, di luar lingkup top-up.
 
@@ -238,3 +237,4 @@ Transaction Service (ancaman TM-10 sampai TM-15):
 | Versi | Tanggal | Perubahan |
 |---|---|---|
 | 0.1 | 2026-12-07 | Draf pertama, belum diperiksa pemilik |
+| 1.0 | 2026-12-18 | Keputusan rekonsiliasi top-up kedaluwarsa ditetapkan; disetujui pemilik |

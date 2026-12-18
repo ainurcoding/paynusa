@@ -8,6 +8,10 @@
 - [02 Arsitektur C4 (Level 1 dan 2)](architecture/02-c4.md)
 - [03 Model ledger](architecture/03-ledger.md)
 
+## API
+
+- [Kontrak API Bank Simulator](api/bank-simulator-contract.md)
+
 ## Tata kelola (Govern)
 
 - [Kebijakan keamanan](governance/security-policy.md)
