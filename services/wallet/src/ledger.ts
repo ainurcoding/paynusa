@@ -316,6 +316,20 @@ export async function getAccount(pool: Pool, id: string): Promise<Account | null
   return result.rows[0] ? toAccount(result.rows[0]) : null;
 }
 
+export async function listAccounts(
+  pool: Pool,
+  filters: { ownerRef: string; type: AccountType },
+): Promise<Account[]> {
+  const result = await pool.query<AccountRow>(
+    `SELECT ${ACCOUNT_COLUMNS}
+       FROM accounts
+      WHERE owner_ref = $1 AND type = $2
+      ORDER BY id`,
+    [filters.ownerRef, filters.type],
+  );
+  return result.rows.map(toAccount);
+}
+
 /** Mencari akun yang saldo tersimpannya tidak sama dengan jumlah baris ledger-nya. */
 export async function reconcile(pool: Pool): Promise<Mismatch[]> {
   const result = await pool.query<{ id: string; stored: string; computed: string }>(

@@ -64,6 +64,33 @@ beforeEach(async () => {
 });
 
 describe('keamanan API (TM-02, TM-05)', () => {
+  it('mencari akun berdasarkan ownerRef dan type', async () => {
+    const response = await request(app())
+      .get('/accounts')
+      .query({ ownerRef: 'user-api', type: 'WALLET_USER' });
+
+    expect(response.status).toBe(200);
+    expect(response.body).toHaveLength(1);
+    expect(response.body[0]).toMatchObject({
+      id: user.id,
+      ownerRef: 'user-api',
+      type: 'WALLET_USER',
+      balance: '0',
+    });
+  });
+
+  it('menolak filter akun yang tidak valid', async () => {
+    const missingFilter = await request(app()).get('/accounts?ownerRef=user-api');
+    expect(missingFilter.status).toBe(400);
+    expect(missingFilter.body.error).toBe('VALIDATION');
+
+    const invalidType = await request(app())
+      .get('/accounts')
+      .query({ ownerRef: 'user-api', type: 'INVALID' });
+    expect(invalidType.status).toBe(400);
+    expect(invalidType.body.error).toBe('VALIDATION');
+  });
+
   it('menolak nominal bukan string angka, nol, negatif, atau lebih dari 15 digit (400)', async () => {
     const base = topUpBody(clearing.id, user.id, '100', 'valid-key-01');
     const cases = [

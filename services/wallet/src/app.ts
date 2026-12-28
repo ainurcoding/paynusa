@@ -10,6 +10,7 @@ import {
   type Account,
   createAccount,
   getAccount,
+  listAccounts,
   postJournal,
   reconcile,
   reverseJournal,
@@ -42,6 +43,10 @@ const journalBody = z.object({
 });
 
 const reverseBody = z.object({ idempotencyKey: z.string().min(8).max(128) });
+const accountFilters = z.object({
+  ownerRef: z.string().min(1).max(128),
+  type: z.enum(['WALLET_USER', 'WALLET_MERCHANT', 'TOPUP_CLEARING', 'REVENUE']),
+}).strict();
 
 const STATUS_BY_CODE: Record<LedgerError['code'], number> = {
   INVALID_JOURNAL: 400,
@@ -108,6 +113,15 @@ export function createApp(pool: Pool, log: Logger = logger) {
       const body = createAccountBody.parse(req.body);
       const account = await createAccount(pool, body);
       res.status(201).json(serializeAccount(account));
+    }),
+  );
+
+  app.get(
+    '/accounts',
+    route(async (req, res) => {
+      const filters = accountFilters.parse(req.query);
+      const accounts = await listAccounts(pool, filters);
+      res.json(accounts.map(serializeAccount));
     }),
   );
 
