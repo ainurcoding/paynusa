@@ -201,17 +201,28 @@ Respons PayNusa ke bank tidak boleh membocorkan alasan penolakan: cukup `401` un
 Bank Simulator memiliki perilaku khusus berdasarkan **akhiran nomor rekening sumber**, supaya setiap ancaman bisa diuji. Fitur ini hanya ada di simulator dan diaktifkan lewat konfigurasi `SIMULATOR_SCENARIOS=true`.
 Jeda webhook skenario `0005` diatur lewat `SIMULATOR_WEBHOOK_DELAY_MS`, sedangkan penundaan respons skenario `0009` diatur lewat `SIMULATOR_REQUEST_TIMEOUT_MS`.
 
-| Akhiran rekening | Perilaku | Menguji |
+| Akhiran rekening | Perilaku | Menguji | Status pengujian |
+|---|---|---|---|
+| `0001` | Berhasil, webhook normal | Alur normal | Lulus end-to-end |
+| `0002` | Gagal `INSUFFICIENT_FUNDS` | Penanganan gagal | Lulus end-to-end |
+| `0003` | Gagal `ACCOUNT_BLOCKED` | Penanganan gagal | Lulus end-to-end |
+| `0004` | Berhasil, webhook yang sama dikirim dua kali | TM-14 | Lulus end-to-end |
+| `0005` | Berhasil, webhook terlambat (jeda dapat diatur) | TM-15, kedaluwarsa | Lulus end-to-end |
+| `0006` | Webhook dengan tanda tangan salah | TM-11 | Lulus end-to-end |
+| `0007` | Webhook dengan nominal berbeda dari instruksi | TM-12 | Lulus end-to-end |
+| `0008` | Webhook sah lama dikirim ulang (replay) | TM-13 | Lulus end-to-end |
+| `0009` | Menerima instruksi tetapi tidak membalas request (timeout), pembayaran tetap diproses | TM-10 | Lulus end-to-end |
+
+Status ancaman top-up terkait:
+
+| Ancaman | Implementasi teruji | Status kontrak |
 |---|---|---|
-| `0001` | Berhasil, webhook normal | Alur normal |
-| `0002` | Gagal `INSUFFICIENT_FUNDS` | Penanganan gagal |
-| `0003` | Gagal `ACCOUNT_BLOCKED` | Penanganan gagal |
-| `0004` | Berhasil, webhook yang sama dikirim dua kali | TM-14 |
-| `0005` | Berhasil, webhook terlambat (jeda dapat diatur) | TM-15, kedaluwarsa |
-| `0006` | Webhook dengan tanda tangan salah | TM-11 |
-| `0007` | Webhook dengan nominal berbeda dari instruksi | TM-12 |
-| `0008` | Webhook sah lama dikirim ulang (replay) | TM-13 |
-| `0009` | Menerima instruksi tetapi tidak membalas request (timeout), pembayaran tetap diproses | TM-10 |
+| TM-10 | Timeout 0009 dan rekonsiliasi | Ada |
+| TM-11 | Signature palsu 0006 dan konfirmasi GET sebelum kredit | Ada |
+| TM-12 | Nominal tidak cocok 0007 dan pencocokan sebelum kredit | Ada |
+| TM-13 | Replay lama 0008 dan `event_id` | Ada |
+| TM-14 | Duplikat 0004 dan jurnal idempoten | Ada |
+| TM-15 | Webhook terlambat 0005 serta status terminal tidak diproses ulang | Ada |
 
 ## 8. Data di sisi Bank Simulator
 
@@ -243,3 +254,4 @@ Transaction Service (ancaman TM-10 sampai TM-15):
 | 0.1 | 2026-12-07 | Draf pertama, belum diperiksa pemilik |
 | 1.0 | 2026-12-18 | Keputusan rekonsiliasi top-up kedaluwarsa ditetapkan; disetujui pemilik |
 | 1.1 | 2026-12-18 | Aturan expiry Bank dan konfigurasi skenario webhook diperjelas |
+| 1.2 | 2026-12-28 | Status sembilan skenario diperbarui setelah tes end-to-end Bank/Transaction/Wallet |

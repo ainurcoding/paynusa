@@ -5,7 +5,8 @@ PayNusa adalah dompet digital FIKTIF untuk portofolio. Semua uang, pengguna, dan
 ## Sebelum mengubah kode
 Baca dulu dokumen yang relevan: docs/README.md, ADR di docs/adr/, docs/architecture/03-ledger.md,
 docs/governance/security-policy.md, [docs/api/bank-simulator-contract.md](docs/api/bank-simulator-contract.md),
-dan docs/security/threat-model-topup.md.
+[docs/api/transaction-service-contract.md](docs/api/transaction-service-contract.md), dan
+docs/security/threat-model-topup.md.
 Keputusan di ADR tidak boleh diubah diam-diam; perubahan keputusan harus lewat ADR baru.
 
 ## Stack dan struktur

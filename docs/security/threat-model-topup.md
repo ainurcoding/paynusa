@@ -43,14 +43,14 @@ Aset yang terdampak (nomor dari Asset Inventory): AST-004 Wallet Balance, AST-00
 | TM-05 | TB1 | D | Banjir permintaan top-up membuat layanan tidak responsif | Rate limiting di gateway, batas ukuran body (16 kb), timeout. Bukti tes batas body: `services/wallet/test/api-security.test.ts` | Sebagian | Sedang |
 | TM-06 | TB1/TB4 | E | Pihak luar memanggil API internal Wallet langsung dan mencatat jurnal sendiri | API Wallet hanya mendengarkan 127.0.0.1; autentikasi antar service (mTLS) | Sebagian | Tinggi |
 | TM-07 | TB2 | S | PayNusa mengirim instruksi ke endpoint bank palsu (konfigurasi atau DNS dimanipulasi) | TLS dengan verifikasi sertifikat, alamat bank dari konfigurasi terkelola (Vault) | Direncanakan | Sedang |
-| TM-08 | TB2 | T | Nominal berubah di perjalanan ke bank | TLS, request signing, nominal respons bank dicocokkan dengan transaksi tersimpan | Direncanakan | Sedang |
-| TM-09 | TB2 | I | API key atau webhook secret bank bocor (AST-008) | Disimpan di Vault, tidak pernah di kode atau log (redact di logger), rotasi saat bocor | Sebagian | Tinggi |
-| TM-10 | TB2 | D | Bank lambat atau tidak merespons, lalu PayNusa mengira transaksi gagal padahal sudah diproses | Timeout tidak dianggap gagal; status tetap PENDING; endpoint cek status; rekonsiliasi berkala | Direncanakan | Tinggi |
-| TM-11 | TB3 | S | **Webhook palsu** menyatakan top-up berhasil sehingga saldo bertambah tanpa uang masuk | Verifikasi tanda tangan HMAC dengan webhook secret (perbandingan waktu-konstan); tolak yang tidak valid; saldo hanya bertambah setelah konfirmasi valid | Direncanakan | Tinggi |
-| TM-12 | TB3 | T | Isi webhook diubah (nominal atau referensi) | Tanda tangan mencakup seluruh body; nominal dan referensi dicocokkan dengan transaksi PENDING | Direncanakan | Tinggi |
-| TM-13 | TB3 | T | **Replay:** webhook sah yang lama dikirim ulang | Timestamp dengan batas waktu, id event unik yang dicatat (AST-025) | Direncanakan | Tinggi |
-| TM-14 | TB3 | T | Webhook yang sama datang dua kali sehingga saldo bertambah dua kali | Idempotency key di ledger turunan dari id transaksi top-up (sisi ledger sudah ada); dedup id event di Transaction Service | Sebagian | Tinggi |
-| TM-15 | TB3 | T | Webhook datang terlambat setelah transaksi kedaluwarsa atau gagal | Mesin status: hanya PENDING yang boleh berubah menjadi SUCCESS atau FAILED | Direncanakan | Sedang |
+| TM-08 | TB2 | T | Nominal berubah di perjalanan ke bank | Request signing HMAC; nominal respons bank dicocokkan dengan transaksi tersimpan. Bukti tes: skenario 0007 dan E2E; TLS sertifikat belum diuji | Sebagian | Sedang |
+| TM-09 | TB2 | I | API key atau webhook secret bank bocor (AST-008) | Secret dibaca dari konfigurasi `.env`, tidak dicetak ke log oleh implementasi saat ini; redact dan rotasi Vault belum diuji | Sebagian | Tinggi |
+| TM-10 | TB2 | D | Bank lambat atau tidak merespons, lalu PayNusa mengira transaksi gagal padahal sudah diproses | Timeout tidak mengubah status menjadi FAILED; rekonsiliasi memeriksa Bank dan mengkredit status SUCCEEDED. Bukti tes: skenario 0009 end-to-end | Ada | Tinggi |
+| TM-11 | TB3 | S | **Webhook palsu** menyatakan top-up berhasil sehingga saldo bertambah tanpa uang masuk | HMAC raw body, waktu-konstan, dan konfirmasi GET ke bank sebelum kredit. Bukti tes: skenario 0006 end-to-end | Ada | Tinggi |
+| TM-12 | TB3 | T | Isi webhook diubah (nominal atau referensi) | Tanda tangan mencakup raw body; nominal dan referensi dicocokkan. Bukti tes: skenario 0007 end-to-end | Ada | Tinggi |
+| TM-13 | TB3 | T | **Replay:** webhook sah yang lama dikirim ulang | Timestamp 5 menit dan `event_id` unik. Bukti tes: skenario 0008 end-to-end | Ada | Tinggi |
+| TM-14 | TB3 | T | Webhook yang sama datang dua kali sehingga saldo bertambah dua kali | Deduplikasi `webhook_events` dan jurnal `topup:{id}` yang idempoten. Bukti tes: skenario 0004 end-to-end | Ada | Tinggi |
+| TM-15 | TB3 | T | Webhook datang terlambat setelah transaksi kedaluwarsa atau gagal | Hanya status PENDING yang diproses; EXPIRED/SUCCEEDED via rekonsiliasi. Bukti tes: skenario 0005 dan rekonsiliasi end-to-end | Ada | Sedang |
 | TM-16 | TB4 | T | Catatan ledger diubah atau dihapus untuk menyamarkan kesalahan | Trigger append-only, trigger jurnal harus seimbang, koreksi lewat jurnal pembalik, rekonsiliasi saldo vs ledger | Ada | Tinggi |
 | TM-17 | TB4 | T | Kegagalan parsial: ledger tercatat tetapi status transaksi tidak berubah (atau sebaliknya) | Operasi idempoten yang bisa diulang, rekonsiliasi, pola outbox untuk event | Sebagian | Sedang |
 | TM-18 | TB4 | T | Dua permintaan bersamaan menembus pemeriksaan saldo atau menggandakan kredit | Penguncian baris akun dalam satu transaksi database (diuji dengan 5 transfer bersamaan) | Ada | Tinggi |
@@ -91,3 +91,4 @@ Hasil dokumen ini menjadi kebutuhan untuk: kontrak API Bank Fiktif (format tanda
 | 0.1 | 2026-11-23 | Draf pertama, belum diperiksa pemilik |
 | 0.2 | 2026-12-04 | Kolom Kontrol TM-02, TM-05, dan TM-20: rujukan file tes Wallet Service |
 | 0.3 | 2026-12-18 | Keputusan alur top-up dan batas nominal ditetapkan |
+| 0.4 | 2026-12-28 | Status TM-07 sampai TM-15 diperbarui dari tes end-to-end sembilan skenario Bank/Transaction/Wallet |

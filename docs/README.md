@@ -11,6 +11,7 @@
 ## API
 
 - [Kontrak API Bank Simulator](api/bank-simulator-contract.md)
+- [Kontrak Transaction Service](api/transaction-service-contract.md)
 
 ## Tata kelola (Govern)
 
