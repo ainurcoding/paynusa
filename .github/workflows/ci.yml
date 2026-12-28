@@ -10,22 +10,9 @@ permissions:
   contents: read
 
 jobs:
-  quality:
+  test:
+    name: ${{ matrix.service }}
     runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 26
-          cache: npm
-      - run: npm ci
-      - run: npm run typecheck
-      - run: npm audit --audit-level=high
-
-  tests:
-    name: tests (${{ matrix.service }})
-    runs-on: ubuntu-latest
-    needs: quality
     strategy:
       fail-fast: false
       matrix:
@@ -36,23 +23,10 @@ jobs:
           - service: bank-simulator
             database: bank_simulator_test_db
             database_user: bank_simulator_user
-    services:
-      postgres:
-        image: postgres:16.6
-        env:
-          POSTGRES_USER: ${{ matrix.database_user }}
-          # Kredensial sekali pakai untuk database tes di dalam runner CI, bukan secret.
-          POSTGRES_PASSWORD: ci_only_password
-          POSTGRES_DB: ${{ matrix.database }}
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U $POSTGRES_USER -d $POSTGRES_DB"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
+          - service: transaction
+            database: transaction_test_db
+            database_user: transaction_user
     env:
-      TEST_DATABASE_URL: postgres://${{ matrix.database_user }}:ci_only_password@localhost:5432/${{ matrix.database }}
       LOG_LEVEL: silent
     steps:
       - uses: actions/checkout@v4
@@ -60,5 +34,34 @@ jobs:
         with:
           node-version: 26
           cache: npm
+      - name: Generate random PostgreSQL password
+        shell: bash
+        run: |
+          postgres_password="$(openssl rand -hex 16)"
+          echo "::add-mask::$postgres_password"
+          echo "POSTGRES_PASSWORD=$postgres_password" >> "$GITHUB_ENV"
+          echo "TEST_DATABASE_URL=postgres://${{ matrix.database_user }}:$postgres_password@127.0.0.1:5432/${{ matrix.database }}" >> "$GITHUB_ENV"
+      - name: Start PostgreSQL 16.6
+        shell: bash
+        run: |
+          docker run --detach \
+            --name paynusa-postgres \
+            --publish 5432:5432 \
+            --env POSTGRES_USER="${{ matrix.database_user }}" \
+            --env POSTGRES_PASSWORD="$POSTGRES_PASSWORD" \
+            --env POSTGRES_DB="${{ matrix.database }}" \
+            postgres:16.6
+          for attempt in {1..30}; do
+            if docker exec paynusa-postgres pg_isready \
+              -U "${{ matrix.database_user }}" \
+              -d "${{ matrix.database }}" >/dev/null 2>&1; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs paynusa-postgres
+          exit 1
       - run: npm ci
+      - run: npm run typecheck -w services/${{ matrix.service }}
       - run: npm test -w services/${{ matrix.service }}
+      - run: npm audit --audit-level=high
