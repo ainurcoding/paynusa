@@ -19,7 +19,7 @@ Ledger adalah catatan resmi perpindahan nilai. Klasifikasinya Sangat rahasia (in
 
 | Tabel | Isi utama |
 |---|---|
-| `accounts` | `id`, `owner_ref`, `type` (wallet pengguna, wallet merchant, penampungan top-up, pendapatan), `currency`, `status`, `balance` (cache turunan), `created_at` |
+| `accounts` | `id`, `owner_ref`, `type` (wallet pengguna, wallet merchant, penampungan top-up, pendapatan), `currency`, `status`, `balance` (cache turunan), `allow_negative`, `created_at` |
 | `journal_entries` | `id`, `idempotency_key` (unik), `request_hash` (mendeteksi key dipakai ulang dengan isi berbeda), `transaction_ref`, `kind` (top-up, transfer, pembayaran, refund, koreksi), `reverses_journal_id` (opsional), `created_at` |
 | `ledger_lines` | `id`, `journal_id`, `account_id`, `direction` (debit atau kredit), `amount` (bilangan bulat, lebih dari 0) |
 
@@ -42,6 +42,8 @@ Transfer 30.000 dari A ke B:
 | J2 (transfer) | Wallet B | | 30.000 |
 
 Konvensi yang dipakai: **saldo akun = total kredit - total debit**. Akun wallet tidak boleh minus. Akun penampungan top-up boleh minus karena mewakili uang yang sudah masuk dari bank (pada contoh di atas saldonya -100.000).
+
+Migrasi Wallet otomatis menyediakan akun sistem `TOPUP_CLEARING` dengan `owner_ref` `bank-nusantara`, mata uang `IDR`, dan saldo awal nol. Akun ini mengizinkan saldo negatif; saldonya tetap hanya berubah melalui jurnal double-entry yang idempoten.
 
 ## Yang harus lolos tes
 

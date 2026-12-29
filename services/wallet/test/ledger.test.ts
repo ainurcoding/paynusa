@@ -245,3 +245,59 @@ describe('rekonsiliasi', () => {
     expect(await reconcile(pool)).toEqual([{ accountId: a.id, stored: 101n, computed: 100n }]);
   });
 });
+
+describe('provisioning akun penampungan top-up', () => {
+  it('migrasi menyediakan akun idempoten tanpa saldo awal dan mendukung jurnal TOPUP', async () => {
+    await pool.query('TRUNCATE ledger_lines, journal_entries, accounts RESTART IDENTITY CASCADE');
+    await pool.query('DELETE FROM schema_migrations WHERE name = $1', ['002_seed_topup_clearing.sql']);
+
+    expect(await migrate(pool)).toEqual(['002_seed_topup_clearing.sql']);
+
+    const seeded = await pool.query<{
+      id: string;
+      owner_ref: string;
+      type: string;
+      currency: string;
+      status: string;
+      balance: string;
+      allow_negative: boolean;
+    }>(
+      `SELECT id::text, owner_ref, type, currency, status, balance::text AS balance, allow_negative
+         FROM accounts
+        WHERE owner_ref = $1 AND type = $2`,
+      ['bank-nusantara', 'TOPUP_CLEARING'],
+    );
+    expect(seeded.rows).toHaveLength(1);
+    expect(seeded.rows[0]).toMatchObject({
+      owner_ref: 'bank-nusantara',
+      type: 'TOPUP_CLEARING',
+      currency: 'IDR',
+      status: 'ACTIVE',
+      balance: '0',
+      allow_negative: true,
+    });
+
+    clearing = (await getAccount(pool, seeded.rows[0].id))!;
+    expect(await migrate(pool)).toEqual([]);
+    const duplicateCount = await pool.query<{ count: string }>(
+      'SELECT count(*)::text AS count FROM accounts WHERE owner_ref = $1 AND type = $2',
+      ['bank-nusantara', 'TOPUP_CLEARING'],
+    );
+    expect(duplicateCount.rows[0].count).toBe('1');
+
+    const user = await wallet('bootstrap-topup-user');
+    await postJournal(pool, {
+      idempotencyKey: key(),
+      transactionRef: 'bootstrap-topup',
+      kind: 'TOPUP',
+      lines: [
+        { accountId: clearing.id, direction: 'DEBIT', amount: 100n },
+        { accountId: user.id, direction: 'CREDIT', amount: 100n },
+      ],
+    });
+
+    expect(await balanceOf(clearing.id)).toBe(-100n);
+    expect(await balanceOf(user.id)).toBe(100n);
+    expect(await reconcile(pool)).toEqual([]);
+  });
+});

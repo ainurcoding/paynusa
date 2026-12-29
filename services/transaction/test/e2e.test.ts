@@ -124,10 +124,6 @@ beforeAll(async () => {
     ownerRef: userId,
     type: 'WALLET_USER',
   });
-  await createAccount(walletDatabase.pool, {
-    ownerRef: 'bank-nusantara',
-    type: 'TOPUP_CLEARING',
-  });
 
   const walletApp = createWalletApp(walletDatabase.pool, logger);
   const walletStarted = await startServer(walletApp);
