@@ -104,6 +104,7 @@ let transactionUrl: string;
 let bankUrl: string;
 let walletUrl: string;
 let bankRuntime: PaymentRuntime;
+let suppressWebhookDelivery = false;
 
 const bankApiSecret = randomBytes(32).toString('hex');
 const webhookSecret = randomBytes(32).toString('hex');
@@ -183,7 +184,15 @@ beforeAll(async () => {
     SIMULATOR_REQUEST_TIMEOUT_MS: 100,
     SIMULATOR_SCENARIOS: true,
   };
-  bankRuntime = new PaymentRuntime(bankDatabase.pool, bankConfig);
+  bankRuntime = new PaymentRuntime(
+    bankDatabase.pool,
+    bankConfig,
+    undefined,
+    async (url, init) => {
+      if (suppressWebhookDelivery) return { status: 503 };
+      return fetch(url, init);
+    },
+  );
   const bankApp = createBankApp(bankDatabase.pool, bankConfig, logger, bankRuntime);
   const bankStarted = await startServer(bankApp);
   bankServer = bankStarted.server;
@@ -206,6 +215,7 @@ describe('E2E Bank 0001-0009, Transaction, dan Wallet', () => {
     const results: Array<{ suffix: string; status: string; reconcile: string }> = [];
 
     for (const suffix of ['0001', '0002', '0003', '0004', '0005', '0006', '0007', '0008', '0009']) {
+      suppressWebhookDelivery = suffix === '0009';
       const idempotencyKey = `e2e-${suffix}-${randomUUID()}`;
       const response = await fetch(`${transactionUrl}/v1/topups`, {
         method: 'POST',
@@ -269,6 +279,7 @@ describe('E2E Bank 0001-0009, Transaction, dan Wallet', () => {
         } as never),
         createWalletClient({ WALLET_BASE_URL: walletUrl } as never),
       );
+      suppressWebhookDelivery = false;
       const reconciled = await fetch(`${transactionUrl}/v1/topups/${topupId}`, {
         headers: { 'X-User-Id': userId },
       });
