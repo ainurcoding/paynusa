@@ -26,6 +26,9 @@ jobs:
           - service: transaction
             database: transaction_test_db
             database_user: transaction_user
+          - service: auth
+            database: auth_test_db
+            database_user: auth_user
     env:
       LOG_LEVEL: silent
     steps:
@@ -61,6 +64,19 @@ jobs:
           done
           docker logs paynusa-postgres
           exit 1
+      - name: Generate ephemeral Auth keys
+        if: matrix.service == 'auth'
+        shell: bash
+        run: |
+          set -euo pipefail
+          private_key_b64="$(openssl genpkey -algorithm Ed25519 | openssl base64 -A)"
+          encryption_key="$(openssl rand -hex 32)"
+          jwt_key_id="$(openssl rand -hex 8)"
+          echo "::add-mask::$private_key_b64"
+          echo "::add-mask::$encryption_key"
+          echo "AUTH_JWT_PRIVATE_KEY_B64=$private_key_b64" >> "$GITHUB_ENV"
+          echo "AUTH_ENCRYPTION_KEY=$encryption_key" >> "$GITHUB_ENV"
+          echo "JWT_KEY_ID=$jwt_key_id" >> "$GITHUB_ENV"
       - run: npm ci
       - run: npm run typecheck -w services/${{ matrix.service }}
       - run: npm test -w services/${{ matrix.service }}

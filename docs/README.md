@@ -12,6 +12,9 @@
 
 - [Kontrak API Bank Simulator](api/bank-simulator-contract.md)
 - [Kontrak Transaction Service](api/transaction-service-contract.md)
+- [Kontrak Auth Service](api/auth-service-contract.md)
+- [Koleksi Postman Auth Service](../postman/paynusa-auth.postman_collection.json)
+- [Environment Postman lokal (template)](../postman/paynusa-auth-local.postman_environment.json)
 
 ## Tata kelola (Govern)
 
@@ -32,3 +35,4 @@
 - [0005 Alat diagram: Mermaid C4](adr/0005-diagram-mermaid-c4.md)
 - [0006 Database: satu database per service](adr/0006-database-per-service.md)
 - [0007 Komunikasi antar service](adr/0007-komunikasi-antar-service.md)
+- [0008 Auth: token dan MFA](adr/0008-auth-token-dan-mfa.md)
