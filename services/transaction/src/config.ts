@@ -9,6 +9,9 @@ const schema = z.object({
   BANK_API_SECRET: z.string().min(32),
   WEBHOOK_SECRET: z.string().min(32),
   WALLET_BASE_URL: z.string().url(),
+  AUTH_JWKS_URL: z.string().url(),
+  JWT_ISSUER: z.string().min(1).default('paynusa-auth'),
+  JWT_AUDIENCE: z.string().min(1).default('paynusa'),
 });
 
 export type Config = z.infer<typeof schema>;

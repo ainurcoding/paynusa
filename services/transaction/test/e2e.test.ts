@@ -20,6 +20,7 @@ import { migrate as migrateWallet } from '../../wallet/src/migrate.js';
 import { createPool as createWalletPool } from '../../wallet/src/db.js';
 import { createAccount, reconcile as reconcileWallet } from '../../wallet/src/ledger.js';
 import { createLogger } from '../src/logger.js';
+import { createTestJwtIssuer } from './jwt-helper.js';
 
 interface TestDatabase {
   name: string;
@@ -70,12 +71,12 @@ async function stopServer(server: Server): Promise<void> {
 async function waitForTopup(
   transactionUrl: string,
   topupId: string,
-  userId: string,
+  accessToken: string,
   acceptedStatuses: string[],
 ): Promise<Record<string, unknown>> {
   for (let attempt = 0; attempt < 100; attempt += 1) {
     const response = await fetch(`${transactionUrl}/v1/topups/${topupId}`, {
-      headers: { 'X-User-Id': userId },
+      headers: { Authorization: `Bearer ${accessToken}` },
     });
     if (response.ok) {
       const body = await response.json() as Record<string, unknown>;
@@ -110,6 +111,8 @@ const bankApiSecret = randomBytes(32).toString('hex');
 const webhookSecret = randomBytes(32).toString('hex');
 const logger = createLogger({ level: 'silent' });
 const userId = 'e2e-synthetic-user';
+const testJwt = await createTestJwtIssuer();
+let accessToken: string;
 
 beforeAll(async () => {
   bankDatabase = await createDatabase(testDatabaseUrl, bankDatabaseName);
@@ -148,6 +151,7 @@ beforeAll(async () => {
       } as never).getPayment(paymentId),
   };
   const walletClient = createWalletClient({ WALLET_BASE_URL: walletUrl } as never);
+  accessToken = await testJwt.issueToken(userId);
   const transactionConfig: TransactionConfig = {
     HOST: '127.0.0.1',
     PORT: 8700,
@@ -157,12 +161,16 @@ beforeAll(async () => {
     BANK_API_SECRET: bankApiSecret,
     WEBHOOK_SECRET: webhookSecret,
     WALLET_BASE_URL: walletUrl,
+    AUTH_JWKS_URL: 'http://127.0.0.1:8400/.well-known/jwks.json',
+    JWT_ISSUER: 'paynusa-auth',
+    JWT_AUDIENCE: 'paynusa',
   };
   const transactionApp = createTransactionApp(
     transactionDatabase.pool,
     transactionConfig,
     logger,
     { bank: mutableBankApi, wallet: walletClient },
+    testJwt.resolveKey,
   );
   const transactionStarted = await startServer(transactionApp);
   transactionServer = transactionStarted.server;
@@ -217,7 +225,7 @@ describe('E2E Bank 0001-0009, Transaction, dan Wallet', () => {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'X-User-Id': userId,
+          Authorization: `Bearer ${accessToken}`,
           'Idempotency-Key': idempotencyKey,
         },
         body: JSON.stringify({
@@ -237,7 +245,7 @@ describe('E2E Bank 0001-0009, Transaction, dan Wallet', () => {
       const topup = await waitForTopup(
         transactionUrl,
         topupId,
-        userId,
+        accessToken,
         suffix === '0002' || suffix === '0003'
           ? ['FAILED']
           : suffix === '0006' || suffix === '0007' || suffix === '0008' || suffix === '0009'
@@ -249,7 +257,7 @@ describe('E2E Bank 0001-0009, Transaction, dan Wallet', () => {
         for (let attempt = 0; attempt < 100; attempt += 1) {
             try {
               const bankTopup = await fetch(`${transactionUrl}/v1/topups/${topupId}`, {
-                headers: { 'X-User-Id': userId },
+                headers: { Authorization: `Bearer ${accessToken}` },
               });
               const bankTopupBody = await bankTopup.json() as Record<string, unknown>;
               const paymentId = String(bankTopupBody.bankPaymentId ?? '');
@@ -277,7 +285,7 @@ describe('E2E Bank 0001-0009, Transaction, dan Wallet', () => {
       );
       suppressWebhookDelivery = false;
       const reconciled = await fetch(`${transactionUrl}/v1/topups/${topupId}`, {
-        headers: { 'X-User-Id': userId },
+        headers: { Authorization: `Bearer ${accessToken}` },
       });
       const finalTopup = await reconciled.json() as Record<string, unknown>;
 

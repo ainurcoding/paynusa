@@ -6,6 +6,7 @@ import type { Config } from '../src/config.js';
 import { createPool } from '../src/db.js';
 import { createLogger } from '../src/logger.js';
 import { migrate } from '../src/migrate.js';
+import { createTestJwtIssuer } from './jwt-helper.js';
 import type { BankPayment } from '../src/bank-client.js';
 import type { WalletAccount, JournalInput } from '../src/wallet-client.js';
 import { reconcileTopups } from '../src/reconcile.js';
@@ -22,10 +23,14 @@ const config: Config = {
   BANK_API_SECRET: randomBytes(32).toString('hex'),
   WEBHOOK_SECRET: randomBytes(32).toString('hex'),
   WALLET_BASE_URL: 'http://127.0.0.1:8500',
+  AUTH_JWKS_URL: 'http://127.0.0.1:8400/.well-known/jwks.json',
+  JWT_ISSUER: 'paynusa-auth',
+  JWT_AUDIENCE: 'paynusa',
 };
 const pool = createPool(databaseUrl);
 const log = createLogger({ level: 'silent' });
 const userId = 'synthetic-user';
+const testJwt = await createTestJwtIssuer();
 const walletAccountId = randomUUID();
 const clearingAccountId = randomUUID();
 const fakeAccounts: WalletAccount[] = [
@@ -91,30 +96,43 @@ function resetDependencies(): void {
       },
     },
   };
-  app = createApp(pool, config, log, dependencies);
+  app = createApp(pool, config, log, dependencies, testJwt.resolveKey);
 }
 
 function body(overrides: Partial<{ amount: number; sourceAccountNumber: string }> = {}) {
   return { amount: 100_000, sourceAccountNumber: '1000000001', ...overrides };
 }
 
-function postTopup(
+async function postTopup(
   input: object = body(),
   idempotencyKey = `topup-${randomUUID()}`,
   user = userId,
 ) {
+  const token = await testJwt.issueToken(user);
   return request(app)
     .post('/v1/topups')
-    .set('X-User-Id', user)
+    .set('Authorization', `Bearer ${token}`)
     .set('Idempotency-Key', idempotencyKey)
     .set('Content-Type', 'application/json')
     .send(input);
+}
+
+async function getTopup(id: string, user = userId) {
+  const token = await testJwt.issueToken(user);
+  return request(app)
+    .get(`/v1/topups/${id}`)
+    .set('Authorization', `Bearer ${token}`);
 }
 
 function signWebhook(rawBody: string, timestamp: string): string {
   return `v1=${createHmac('sha256', config.WEBHOOK_SECRET)
     .update(`${timestamp}.POST./webhooks/bank.${rawBody}`)
     .digest('hex')}`;
+}
+
+function expectUnauthenticated(response: { status: number; body: { error?: { code?: string } } }): void {
+  expect(response.status).toBe(401);
+  expect(response.body.error?.code).toBe('UNAUTHENTICATED');
 }
 
 async function postSuccessWebhook(topupId: string, amount: string, eventId = `evt_${randomUUID()}`) {
@@ -180,6 +198,73 @@ afterAll(async () => {
 beforeEach(async () => {
   await pool.query('TRUNCATE webhook_events, topups CASCADE');
   resetDependencies();
+});
+
+describe('Autentikasi JWT', () => {
+  it('menolak request top-up dan pembacaan status tanpa Bearer token, termasuk header lama', async () => {
+    const postWithoutToken = await request(app)
+      .post('/v1/topups')
+      .set('Idempotency-Key', 'missing-token-key')
+      .send(body());
+    expectUnauthenticated(postWithoutToken);
+
+    const legacyHeader = await request(app)
+      .post('/v1/topups')
+      .set('X-User-Id', userId)
+      .set('Idempotency-Key', 'legacy-user-key')
+      .send(body());
+    expectUnauthenticated(legacyHeader);
+
+    const getWithoutToken = await request(app).get(`/v1/topups/${randomUUID()}`);
+    expectUnauthenticated(getWithoutToken);
+  });
+
+  it.each([
+    ['token kedaluwarsa', { expiresAt: Math.floor(Date.now() / 1000) - 1 }],
+    ['tanda tangan salah', { signingKey: 'different' as const }],
+    ['issuer salah', { issuer: 'issuer-lain' }],
+    ['audience salah', { audience: 'audience-lain' }],
+    ['token MFA, bukan access token', { tokenUse: 'mfa' }],
+  ])('menolak %s', async (_label, options) => {
+    const token = await testJwt.issueToken(userId, options);
+    const response = await request(app)
+      .get(`/v1/topups/${randomUUID()}`)
+      .set('Authorization', `Bearer ${token}`);
+    expectUnauthenticated(response);
+  });
+
+  it('menolak algoritma none dan HS256', async () => {
+    const unsigned = await request(app)
+      .get(`/v1/topups/${randomUUID()}`)
+      .set('Authorization', `Bearer ${testJwt.issueUnsignedToken(userId)}`);
+    expectUnauthenticated(unsigned);
+
+    const hmacToken = await testJwt.issueToken(userId, { algorithm: 'HS256' });
+    const hmac = await request(app)
+      .get(`/v1/topups/${randomUUID()}`)
+      .set('Authorization', `Bearer ${hmacToken}`);
+    expectUnauthenticated(hmac);
+  });
+
+  it('menolak token yang formatnya rusak tanpa membocorkan detail', async () => {
+    const response = await request(app)
+      .post('/v1/topups')
+      .set('Authorization', 'Bearer token-rusak')
+      .set('Idempotency-Key', 'malformed-token-key')
+      .send(body());
+    expectUnauthenticated(response);
+    expect(response.body.error.message).toBe('Autentikasi diperlukan');
+  });
+
+  it('membiarkan health, readiness, dan webhook tidak memerlukan JWT', async () => {
+    expect((await request(app).get('/health')).status).toBe(200);
+    expect((await request(app).get('/ready')).status).toBe(200);
+    const webhook = await request(app).post('/webhooks/bank')
+      .set('Content-Type', 'application/json')
+      .send('{}');
+    expect(webhook.status).toBe(401);
+    expect(webhook.body.error.code).toBe('INVALID_SIGNATURE');
+  });
 });
 
 describe('POST /v1/topups', () => {
@@ -251,9 +336,7 @@ describe('POST /v1/topups', () => {
 
     expect(response.status).toBe(202);
     expect(response.body.status).toBe('PENDING');
-    const fetched = await request(app)
-      .get(`/v1/topups/${response.body.id}`)
-      .set('X-User-Id', userId);
+    const fetched = await getTopup(response.body.id);
     expect(fetched.status).toBe(200);
     expect(fetched.body.status).toBe('PENDING');
     expect(fetched.body.bankPaymentId).toBeNull();
@@ -264,18 +347,15 @@ describe('POST /v1/topups', () => {
     expect(extraField.status).toBe(400);
     expect(extraField.body.error.code).toBe('VALIDATION_ERROR');
 
+    const token = await testJwt.issueToken(userId);
     const invalidJson = await request(app)
       .post('/v1/topups')
-      .set('X-User-Id', userId)
+      .set('Authorization', `Bearer ${token}`)
       .set('Idempotency-Key', 'invalid-json-key')
       .set('Content-Type', 'application/json')
       .send('{ rusak');
     expect(invalidJson.status).toBe(400);
     expect(invalidJson.body.error.code).toBe('VALIDATION_ERROR');
-
-    const missingUser = await postTopup(body(), 'missing-user-key', '');
-    expect(missingUser.status).toBe(400);
-    expect(missingUser.body.error.code).toBe('MISSING_USER');
 
     walletHasAccount = false;
     const missingWallet = await postTopup(body(), 'wallet-missing-key');
@@ -288,12 +368,8 @@ describe('POST /v1/topups', () => {
 describe('GET /v1/topups/:id dan webhook bank', () => {
   it('hanya mengembalikan top-up milik pengguna yang meminta', async () => {
     const created = await postTopup(body(), 'owner-check-key');
-    const ownTopup = await request(app)
-      .get(`/v1/topups/${created.body.id}`)
-      .set('X-User-Id', userId);
-    const otherOwner = await request(app)
-      .get(`/v1/topups/${created.body.id}`)
-      .set('X-User-Id', 'different-user');
+    const ownTopup = await getTopup(created.body.id);
+    const otherOwner = await getTopup(created.body.id, 'different-user');
 
     expect(ownTopup.status).toBe(200);
     expect(ownTopup.body).toMatchObject({
@@ -322,9 +398,7 @@ describe('GET /v1/topups/:id dan webhook bank', () => {
         { accountId: walletAccountId, direction: 'CREDIT', amount: '100000' },
       ],
     });
-    const topup = await request(app)
-      .get(`/v1/topups/${created.body.id}`)
-      .set('X-User-Id', userId);
+    const topup = await getTopup(created.body.id);
     expect(topup.body.status).toBe('SUCCEEDED');
     expect((await pool.query('SELECT count(*)::int AS count FROM webhook_events')).rows[0].count).toBe(1);
   });
@@ -419,9 +493,7 @@ describe('GET /v1/topups/:id dan webhook bank', () => {
     });
 
     expect(late.status).toBe(200);
-    const topup = await request(app)
-      .get(`/v1/topups/${created.body.id}`)
-      .set('X-User-Id', userId);
+    const topup = await getTopup(created.body.id);
     expect(topup.body.status).toBe('SUCCEEDED');
     expect(journals).toHaveLength(1);
   });
@@ -439,9 +511,7 @@ describe('GET /v1/topups/:id dan webhook bank', () => {
 
     expect(result.succeeded).toBe(1);
     expect(journals).toHaveLength(1);
-    const topup = await request(app)
-      .get(`/v1/topups/${created.body.id}`)
-      .set('X-User-Id', userId);
+    const topup = await getTopup(created.body.id);
     expect(topup.body.status).toBe('SUCCEEDED');
   });
 
@@ -459,9 +529,7 @@ describe('GET /v1/topups/:id dan webhook bank', () => {
     const result = await reconcileTopups(pool, dependencies.bank, dependencies.wallet, new Date());
 
     expect(result.expired).toBe(1);
-    const topup = await request(app)
-      .get(`/v1/topups/${created.body.id}`)
-      .set('X-User-Id', userId);
+    const topup = await getTopup(created.body.id);
     expect(topup.body.status).toBe('EXPIRED');
   });
 });

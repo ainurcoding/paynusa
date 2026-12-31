@@ -9,6 +9,8 @@ import express, {
 import type { Logger } from 'pino';
 import { pinoHttp } from 'pino-http';
 import type { Pool } from 'pg';
+import { createRemoteJWKSet, jwtVerify } from 'jose';
+import type { JWTPayload, JWTVerifyGetKey } from 'jose';
 import { z } from 'zod';
 import { BankClient, createBankClient, type BankPayment } from './bank-client.js';
 import type { Config } from './config.js';
@@ -86,12 +88,53 @@ const route =
     handler(req, res).catch(next);
   };
 
-function userIdFrom(req: Request): string {
-  const parsed = z.string().trim().min(1).max(128).safeParse(req.get('X-User-Id') ?? '');
-  if (!parsed.success) {
-    throw new RequestError(400, 'MISSING_USER', 'X-User-Id wajib diisi');
+type AccessTokenKeyResolver = JWTVerifyGetKey;
+
+declare global {
+  namespace Express {
+    interface Request {
+      authenticatedUserId?: string;
+    }
   }
-  return parsed.data;
+}
+
+function accessTokenMiddleware(config: Config, resolveKey: AccessTokenKeyResolver): RequestHandler {
+  return (req, _res, next) => {
+    const authorization = req.get('Authorization') ?? '';
+    const match = /^Bearer ([^\s]+)$/.exec(authorization);
+    if (!match) {
+      next(new RequestError(401, 'UNAUTHENTICATED', 'Autentikasi diperlukan'));
+      return;
+    }
+
+    void jwtVerify(match[1]!, resolveKey, {
+      algorithms: ['EdDSA'],
+      issuer: config.JWT_ISSUER,
+      audience: config.JWT_AUDIENCE,
+      requiredClaims: ['exp', 'sub', 'token_use'],
+    })
+      .then(({ payload }: { payload: JWTPayload }) => {
+        const subject = z.string().min(1).max(128)
+          .refine((value) => value.trim().length > 0)
+          .safeParse(payload.sub);
+        if (!subject.success || payload.token_use !== 'access') {
+          next(new RequestError(401, 'UNAUTHENTICATED', 'Autentikasi diperlukan'));
+          return;
+        }
+        req.authenticatedUserId = subject.data;
+        next();
+      })
+      .catch(() => {
+        next(new RequestError(401, 'UNAUTHENTICATED', 'Autentikasi diperlukan'));
+      });
+  };
+}
+
+function userIdFrom(req: Request): string {
+  if (!req.authenticatedUserId) {
+    throw new RequestError(401, 'UNAUTHENTICATED', 'Autentikasi diperlukan');
+  }
+  return req.authenticatedUserId;
 }
 
 function serializeAcceptedTopup(topup: Topup) {
@@ -307,6 +350,7 @@ export function createApp(
     bank: createBankClient(config),
     wallet: createWalletClient(config),
   },
+  resolveAuthKey: AccessTokenKeyResolver = createRemoteJWKSet(new URL(config.AUTH_JWKS_URL)),
 ) {
   const app = express();
   app.disable('x-powered-by');
@@ -330,15 +374,24 @@ export function createApp(
     res.json({ status: 'ok' });
   });
 
+  app.get(
+    '/ready',
+    route(async (_req, res) => {
+      await pool.query('SELECT 1');
+      res.json({ status: 'ready' });
+    }),
+  );
+
   app.post(
     '/webhooks/bank',
     express.raw({ type: 'application/json', limit: '16kb' }),
     route((req, res) => handleWebhook(pool, config, dependencies, req, res)),
   );
-  app.use(express.json({ limit: '16kb' }));
 
   app.post(
     '/v1/topups',
+    accessTokenMiddleware(config, resolveAuthKey),
+    express.json({ limit: '16kb' }),
     route(async (req, res) => {
       const userId = userIdFrom(req);
       const idempotencyKey = req.get('Idempotency-Key');
@@ -404,6 +457,7 @@ export function createApp(
 
   app.get(
     '/v1/topups/:id',
+    accessTokenMiddleware(config, resolveAuthKey),
     route(async (req, res) => {
       const userId = userIdFrom(req);
       const parsedId = topupIdSchema.safeParse(req.params.id);
